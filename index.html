@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Custom Syllabus Tracker</title>
+<meta name="claude:search" content="A customizable study syllabus tracker. Add your own subjects with credits and exam date, paste a long comma-separated topic list and it becomes a checklist automatically. Shows progress percentage, topics covered out of total, and live IST exam countdowns. Also known as an exam prep planner.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);--bg:#f6f5f1;--card:#fff;--tx:#1d1d1b;--mu:#6b6a64;--bd:#e3e1d9;--ac:#2f6f5e;--tr:#e6e4dc;--wa:#b4531f;--ab:#fff}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#151614;--card:#1f211e;--tx:#ecebe6;--mu:#9b9a92;--bd:#32352f;--ac:#5fc4a5;--tr:#30332d;--wa:#e8895a;--ab:#10231d}}
+:root[data-theme="dark"]{--bg:#151614;--card:#1f211e;--tx:#ecebe6;--mu:#9b9a92;--bd:#32352f;--ac:#5fc4a5;--tr:#30332d;--wa:#e8895a;--ab:#10231d}
+*{box-sizing:border-box}html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}
+main{max-width:860px;margin:0 auto;padding:16px}
+h1{font-size:22px;margin:4px 0}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:14px;margin:12px 0}
+.mu{color:var(--mu);font-size:13px}
+.row{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:baseline}
+.bar{height:9px;background:var(--tr);border-radius:9px;overflow:hidden;margin:8px 0}
+.bar i{display:block;height:100%;background:var(--ac);width:0;transition:width .3s}
+.big{font-size:28px;font-weight:700}
+.cd{font-variant-numeric:tabular-nums;font-weight:600}.cd.u{color:var(--wa)}
+input,textarea{font:inherit;color:var(--tx);background:var(--bg);border:1px solid var(--bd);border-radius:8px;padding:7px 9px;width:100%}
+textarea{min-height:110px;resize:vertical}
+.g{display:grid;grid-template-columns:2fr 1fr 2fr;gap:8px;margin-bottom:8px}
+@media(max-width:560px){.g{grid-template-columns:1fr}}
+label.f{font-size:12px;color:var(--mu);display:block;margin-bottom:3px}
+button{font:inherit;font-size:13px;background:none;color:var(--ac);border:1px solid var(--bd);border-radius:8px;padding:5px 10px;cursor:pointer}
+button.p{background:var(--ac);color:var(--ab);border-color:var(--ac);font-weight:600}
+button.x{border:none;color:var(--mu);padding:0 6px;font-size:18px;line-height:1;margin-left:auto}
+details{border-top:1px solid var(--bd);margin-top:10px;padding-top:8px}
+summary{cursor:pointer;font-weight:600;display:flex;justify-content:space-between;gap:8px}
+label.t{display:flex;gap:10px;align-items:flex-start;padding:7px 2px;cursor:pointer}
+label.t input{margin-top:3px;width:17px;height:17px;padding:0;accent-color:var(--ac);flex:none}
+label.t.on span{text-decoration:line-through;color:var(--mu)}
+.add{margin-top:12px;border-top:1px dashed var(--bd);padding-top:10px}
+.add textarea{min-height:60px}
+</style>
+</head>
+<body>
+<main>
+<h1>Custom Syllabus Tracker</h1>
+<div class="mu" id="clock"></div>
+<div class="card" id="overall"></div>
+
+<div class="card">
+<b>Add a subject</b>
+<div class="g" style="margin-top:8px">
+<div><label class="f">Subject name</label><input id="nn" placeholder="e.g. Operating Systems"></div>
+<div><label class="f">Credits</label><input id="nc" type="number" min="0" placeholder="3"></div>
+<div><label class="f">Exam date &amp; time (IST)</label><input id="nd" type="datetime-local"></div>
+</div>
+<label class="f">Syllabus topics: paste a long comma-separated list. Optional: start a line with # or “Module” to create a module heading.</label>
+<textarea id="nt" placeholder="# Module I&#10;Introduction, Sets, Relations and Functions&#10;# Module II&#10;Context Free Grammar (CFG), Pumping Lemma"></textarea>
+<div class="row" style="margin-top:8px"><span class="mu" id="pv">Detected 0 topics</span><button class="p" id="addS">Create checklist</button></div>
+</div>
+
+<div class="card">
+<div class="row"><b>Study tools</b><button id="theme">Light / dark</button></div>
+<div class="row" style="margin-top:8px"><span id="streak"></span><span class="mu" id="week"></span></div>
+<div class="row" style="margin-top:8px"><span>Focus timer <b class="cd" id="pt">25:00</b></span><span><button id="pgo">Start</button> <button id="prs">Reset</button></span></div>
+<div class="row" style="margin-top:8px"><input id="q" type="search" placeholder="Search topics" style="flex:1;width:auto"><label class="mu"><input id="hide" type="checkbox" style="width:auto"> Hide completed</label></div>
+<div style="margin-top:8px"><button id="exp">Export backup</button> <button id="imp">Import backup</button><input id="file" type="file" accept=".json" hidden></div>
+</div>
+
+<div id="subs"></div>
+<p class="mu" id="st" style="margin-bottom:0"></p>
+<p class="mu"><button id="reset">Delete everything</button> Data is saved in this browser only.</p>
+</main>
+<script>
+const KEY="syltrack-custom-v1",OFF=19800000;let S=[];
+try{S=JSON.parse(localStorage.getItem(KEY)||"[]")}catch(e){}
+const setSt=t=>{const e=document.getElementById("st");if(e)e.textContent=t};
+const day=(d=new Date())=>d.toLocaleDateString("en-CA");
+const save=()=>{S.forEach(s=>s.mods.forEach(m=>m.items.forEach(i=>{if(!i.d)delete i.at;else if(!i.at)i.at=day()})));
+try{localStorage.setItem(KEY,JSON.stringify(S));setSt("Saved ✓")}catch(e){setSt("Could not save: browser storage is unavailable")}};
+const uid=()=>Math.random().toString(36).slice(2,9);
+const $=i=>document.getElementById(i);
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const open=new Set();
+function split(l){const o=[];let d=0,b="";for(const c of l){if("([".includes(c))d++;if(")]".includes(c))d=Math.max(0,d-1);if((c==","||c==";")&&!d){o.push(b);b=""}else b+=c}o.push(b);return o}
+function parse(text){const mods=[];let cur=null;
+for(const line of text.split("\n")){const l=line.trim();if(!l)continue;
+if(l[0]=="#"||/^module\b/i.test(l)){cur={id:uid(),n:l.replace(/^#+\s*/,""),items:[]};mods.push(cur);continue}
+for(let t of split(l)){t=t.trim().replace(/^(\d+[.)]\s*|[-•*]\s+)/,"").trim();if(!t)continue;
+if(!cur){cur={id:uid(),n:"Topics",items:[]};mods.push(cur)}cur.items.push({id:uid(),x:t,d:0})}}
+return mods.filter(m=>m.items.length||true)}
+const cnt=m=>m.reduce((a,x)=>a+x.items.length,0);
+$("nt").addEventListener("input",()=>{const m=parse($("nt").value);$("pv").textContent=`Detected ${cnt(m)} topics in ${m.length} module${m.length==1?"":"s"}`});
+const toT=v=>v?new Date(v+":00+05:30").getTime():null;
+const toV=t=>t?new Date(t+OFF).toISOString().slice(0,16):"";
+$("addS").onclick=()=>{const n=$("nn").value.trim();if(!n){$("nn").focus();return}
+S.push({id:uid(),m:1,n,cr:+$("nc").value||0,t:toT($("nd").value),mods:parse($("nt").value)});
+["nn","nc","nd","nt"].forEach(i=>$(i).value="");$("pv").textContent="Detected 0 topics";save();render()};
+const fmt=new Intl.DateTimeFormat("en-IN",{timeZone:"Asia/Kolkata",weekday:"long",day:"numeric",month:"long",year:"numeric",hour:"numeric",minute:"2-digit",second:"2-digit",hour12:true});
+const sorted=()=>[...S].sort((a,b)=>(a.t??9e15)-(b.t??9e15));
+function render(){const el=$("subs");
+if(!S.length){el.innerHTML='<div class="card mu">No subjects yet. Add one above and paste its topics.</div>'}
+else el.innerHTML=sorted().map(s=>`<div class="card" data-s="${s.id}">
+<div class="row"><b style="font-size:17px" contenteditable="true" data-rn="${s.id}" title="Click to rename">${esc(s.n)}</b><span class="mu">${s.cr?s.cr+" credits · ":""}<button class="x" data-ds="${s.id}" title="Delete subject">×</button></span></div>
+<div class="row" style="margin-top:6px"><label class="f" style="margin:0">Exam (IST) <input type="datetime-local" data-ex="${s.id}" value="${toV(s.t)}" style="width:auto"></label></div>
+<div class="row" style="margin-top:6px"><span class="cd" id="cd${s.id}"></span><span class="mu" id="pace${s.id}"></span></div>
+<div class="bar"><i id="b${s.id}"></i></div>
+<div class="row"><b id="pc${s.id}"></b><span class="mu" id="ct${s.id}"></span></div>
+${s.mods.map(m=>`<details data-m="${m.id}" ${open.has(m.id)?"open":""}><summary><span>${esc(m.n)}</span><span class="mu" id="mc${m.id}"></span></summary>
+<div style="margin:6px 0"><button data-all="${s.id}|${m.id}">Check / uncheck all</button></div>
+${m.items.map(it=>`<label class="t" id="l${it.id}"><input type="checkbox" data-c="${s.id}|${m.id}|${it.id}"><span>${esc(it.x)}</span><button class="x" data-dt="${s.id}|${m.id}|${it.id}" title="Remove topic">×</button></label>`).join("")}</details>`).join("")}
+<div class="add"><label class="f">Add more topics (comma-separated)</label><textarea data-ta="${s.id}"></textarea><div style="margin-top:6px"><button data-at="${s.id}">Add topics</button></div></div>
+</div>`).join("");
+update()}
+function stats(){const c={};S.forEach(s=>s.mods.forEach(m=>m.items.forEach(i=>{if(i.at)c[i.at]=(c[i.at]||0)+1})));
+const d=new Date();let n=0,w=0;for(let k=0;k<7;k++){const x=new Date();x.setDate(x.getDate()-k);w+=c[day(x)]||0}
+if(!c[day(d)])d.setDate(d.getDate()-1);while(c[day(d)]){n++;d.setDate(d.getDate()-1)}
+$("streak").textContent=`Streak: ${n} day${n==1?"":"s"}`;$("week").textContent=`${c[day()]||0} topics today · ${w} in the last 7 days`}
+function filter(){const q=$("q").value.trim().toLowerCase(),h=$("hide").checked;
+document.querySelectorAll("#subs details").forEach(d=>{let any=0;d.querySelectorAll("label.t").forEach(l=>{const ok=l.querySelector("span").textContent.toLowerCase().includes(q)&&!(h&&l.firstChild.checked);l.style.display=ok?"":"none";if(ok)any=1});
+d.style.display=any||!(q||h)?"":"none";if(q&&any)d.open=true})}
+function update(){let T=0,C=0;
+S.forEach(s=>{let t=0,d=0;s.mods.forEach(m=>{const x=m.items.filter(i=>i.d).length;t+=m.items.length;d+=x;
+const e=$("mc"+m.id);if(e)e.textContent=`${x}/${m.items.length}`;
+m.items.forEach(i=>{const l=$("l"+i.id);if(l){l.classList.toggle("on",!!i.d);l.firstChild.checked=!!i.d}})});
+s.tot=t;s.dn=d;T+=t;C+=d;const p=t?d/t*100:0;
+if($("b"+s.id)){$("b"+s.id).style.width=p+"%";$("pc"+s.id).textContent=p.toFixed(1)+"% complete";$("ct"+s.id).textContent=`${d} of ${t} topics covered`}});
+const nx=sorted().find(s=>s.t&&s.t>Date.now());
+$("overall").innerHTML=`<div class="row"><span class="mu">Overall progress</span><span class="mu">${S.length} subject${S.length==1?"":"s"}</span></div>
+<div class="big">${T?(C/T*100).toFixed(1):"0.0"}%</div><div class="bar"><i style="width:${T?C/T*100:0}%"></i></div>
+<div class="mu">${C} of ${T} topics covered · ${T-C} remaining</div>
+${nx?`<div style="margin-top:6px" class="mu">Next exam: ${esc(nx.n)} in <span class="cd" id="nxcd"></span></div>`:""}`;
+stats();filter();tick()}
+function dur(ms){const t=Math.floor(ms/1000);return `${Math.floor(t/86400)}d ${Math.floor(t%86400/3600)}h ${Math.floor(t%3600/60)}m ${t%60}s`}
+function tick(){const n=Date.now();$("clock").textContent="IST now: "+fmt.format(n);
+S.forEach(s=>{const e=$("cd"+s.id);if(!e)return;const p=$("pace"+s.id);
+if(!s.t){e.textContent="No exam date set";p.textContent="";return}
+const df=s.t-n;if(df<=0){e.textContent="Exam time has passed";p.textContent="";return}
+e.textContent=dur(df)+" left";e.classList.toggle("u",df<1728e5);
+const left=(s.tot||0)-(s.dn||0),days=Math.max(1,Math.ceil(df/864e5));
+p.textContent=left?`${(left/days).toFixed(1)} topics/day needed`:"All topics done 🎉"});
+const nx=sorted().find(s=>s.t&&s.t>n),e=$("nxcd");if(nx&&e)e.textContent=dur(nx.t-n)}
+const subs=$("subs");
+const gs=id=>S.find(s=>s.id==id);
+subs.addEventListener("toggle",e=>{const id=e.target.dataset&&e.target.dataset.m;if(id)e.target.open?open.add(id):open.delete(id)},true);
+subs.addEventListener("change",e=>{const c=e.target.dataset.c,x=e.target.dataset.ex;
+if(c){const[s,m,i]=c.split("|");const it=gs(s).mods.find(q=>q.id==m).items.find(q=>q.id==i);it.d=e.target.checked?1:0;save();update()}
+if(x){gs(x).t=toT(e.target.value);save();render()}});
+subs.addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;const D=b.dataset;
+if(D.all){const[s,m]=D.all.split("|"),mod=gs(s).mods.find(q=>q.id==m),all=mod.items.every(i=>i.d);mod.items.forEach(i=>i.d=all?0:1);save();update()}
+if(D.dt){const[s,m,i]=D.dt.split("|"),mod=gs(s).mods.find(q=>q.id==m);mod.items=mod.items.filter(q=>q.id!=i);save();render()}
+if(D.ds){if(b.dataset.arm){S=S.filter(s=>s.id!=D.ds);save();render()}else{b.dataset.arm=1;b.textContent="Delete?";b.style.fontSize="13px";setTimeout(()=>{if(b.isConnected){delete b.dataset.arm;b.textContent="×";b.style.fontSize=""}},3000)}}
+if(D.at){const s=gs(D.at),ta=subs.querySelector(`[data-ta="${D.at}"]`);
+parse(ta.value).forEach(nm=>{const ex=s.mods.find(q=>q.n==nm.n);if(ex)ex.items.push(...nm.items);else s.mods.push(nm)});
+save();render()}});
+$("reset").onclick=function(){if(!this.dataset.arm){this.dataset.arm=1;this.textContent="Click again to delete all";setTimeout(()=>{delete this.dataset.arm;this.textContent="Delete everything"},3000);return}
+S=[];save();delete this.dataset.arm;this.textContent="Delete everything";render()};
+$("q").oninput=$("hide").onchange=filter;
+subs.addEventListener("focusout",e=>{const id=e.target.dataset.rn;if(!id)return;const s=gs(id),n=e.target.textContent.trim();if(n&&n!==s.n){s.n=n;save();update()}e.target.textContent=s.n});
+subs.addEventListener("keydown",e=>{if(e.target.dataset.rn&&e.key==="Enter"){e.preventDefault();e.target.blur()}});
+const setTheme=t=>document.documentElement.dataset.theme=t;
+try{const t=localStorage.getItem(KEY+"-theme");if(t)setTheme(t)}catch(e){}
+$("theme").onclick=()=>{const c=document.documentElement.dataset.theme||(matchMedia("(prefers-color-scheme:dark)").matches?"dark":"light"),t=c==="dark"?"light":"dark";setTheme(t);try{localStorage.setItem(KEY+"-theme",t)}catch(e){}};
+let left=1500,end=0,pi=null;
+const show=()=>$("pt").textContent=String(Math.floor(left/60)).padStart(2,"0")+":"+String(left%60).padStart(2,"0");
+const stop=()=>{clearInterval(pi);pi=null;$("pgo").textContent="Start"};
+$("pgo").onclick=()=>{if(pi){stop();return}if(!left)left=1500;end=Date.now()+left*1000;$("pgo").textContent="Pause";pi=setInterval(()=>{left=Math.max(0,Math.round((end-Date.now())/1000));show();if(!left){stop();$("pt").textContent="Break time!"}},250)};
+$("prs").onclick=()=>{stop();left=1500;show()};
+$("exp").onclick=()=>{const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([JSON.stringify(S,null,2)],{type:"application/json"}));a.download=`syllabus-backup-${day()}.json`;a.click()};
+$("imp").onclick=()=>$("file").click();
+$("file").onchange=async e=>{const f=e.target.files[0];if(!f)return;try{
+const add=JSON.parse(await f.text()).map(s=>({id:uid(),n:String(s.n),cr:+s.cr||0,t:+s.t||null,mods:s.mods.map(m=>({id:uid(),n:String(m.n),items:m.items.map(i=>({id:uid(),x:String(i.x),d:i.d?1:0,at:/^\d{4}-\d\d-\d\d$/.test(i.at)?i.at:undefined}))}))}));
+const fresh=add.filter(a=>!S.some(s=>s.n===a.n));S.push(...fresh);save();render();setSt(`Imported ${fresh.length} subject(s); existing names were skipped`)}catch(x){setSt("That file is not a valid backup")}e.target.value=""};
+render();setInterval(tick,1000);
+</script>
+</body>
+</html>
